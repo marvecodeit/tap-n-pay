@@ -9,7 +9,7 @@ import { ValidationPipe } from '@nestjs/common';
 
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
 
   const configService = app.get(ConfigService);
 
@@ -21,15 +21,30 @@ async function bootstrap() {
     .filter(Boolean);
   const corsOrigins = configuredCorsOrigins?.length
     ? configuredCorsOrigins
-    : ['http://localhost:5180', 'http://localhost:5181'];
-  if (configService.get<string>('NODE_ENV') !== 'production') {
+    : ['http://localhost:5180', 'http://localhost:5181', 'http://localhost:5173'];
+  const isProduction = configService.get<string>('NODE_ENV') === 'production';
+  if (!isProduction) {
     corsOrigins.push('http://localhost:5174');
   }
+  const allowedCorsOrigins = new Set(
+    corsOrigins.map((origin) => origin.replace(/\/+$/, '')),
+  );
+  const quickTunnelOrigin = /^https:\/\/[a-z\d-]+\.trycloudflare\.com$/i;
 
-  app.enableCors({
-    origin: [...new Set(corsOrigins)],
+  const corsOptions = {
+    origin: (
+      origin: string | undefined,
+      callback: (error: Error | null, allow?: boolean) => void,
+    ) => {
+      const allowed =
+        !origin ||
+        allowedCorsOrigins.has(origin) ||
+        (!isProduction && quickTunnelOrigin.test(origin));
+      callback(null, allowed);
+    },
     credentials: true,
-  });
+  };
+  app.enableCors(corsOptions);
 
   app.setGlobalPrefix("/api");
   app.useGlobalPipes(
@@ -41,10 +56,14 @@ async function bootstrap() {
   )
   app.useGlobalFilters(new HttpExceptionFilter());
 
-  // const config = new DocumentBuilder() 
-  // .setTitle("Tap-N-Pay Api") .setDescription("") .setVersion("v1.0") .addBearerAuth() .build()
-
-  // const document = SwaggerModule
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('TapNPay API')
+    .setDescription('Student wallet, terminal, payment, and admin APIs')
+    .setVersion('1.0')
+    .addBearerAuth()
+    .build();
+  const swaggerDocument = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup('docs', app, swaggerDocument);
   
   await app.listen(process.env.PORT ?? 3000);   //main Port Url enable later still on testing
   // await app.listen(4000, "0.0.0.0");   //main Port Url enable later still on testing

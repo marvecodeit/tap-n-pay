@@ -29,7 +29,8 @@ export function WalletPage() {
   const [amountNaira, setAmountNaira] = useState(2000);
   const [customAmount, setCustomAmount] = useState("");
   const [error, setError] = useState("");
-  const amountKobo = amountNaira * 100;
+  const [isProcessingTopUp, setIsProcessingTopUp] = useState(false);
+  const amountKobo = Math.round(amountNaira * 100);
 
   useEffect(() => {
     let active = true;
@@ -66,8 +67,23 @@ export function WalletPage() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isTopUpOpen]);
 
-  function startTopUp() {
-    setError("Wallet top-ups are not available through the NestJS API yet.");
+  async function startTopUp() {
+    if (!Number.isSafeInteger(amountKobo) || amountKobo < 10_000) {
+      setError("Enter a valid amount of at least ₦100.00.");
+      return;
+    }
+
+    setError("");
+    setIsProcessingTopUp(true);
+    try {
+      const payment = await api.initializePaystackPayment({ amountKobo });
+      window.location.assign(payment.authorizationUrl);
+    } catch (requestError) {
+      setError(
+        getApiErrorMessage(requestError, "Could not start Paystack checkout."),
+      );
+      setIsProcessingTopUp(false);
+    }
   }
 
   return (
@@ -210,6 +226,8 @@ export function WalletPage() {
                   <input
                     className="mt-2 w-full appearance-none rounded-full border border-[#D8D2CC] bg-white px-4 py-3 text-[#34271A] [color-scheme:light] outline-none focus:border-[#8A5A16] focus:ring-2 focus:ring-[#F6EBDD]"
                     min="100"
+                    max="99999.99"
+                    step="0.01"
                     onChange={(event) => {
                       const value = event.target.value;
                       setCustomAmount(value);
@@ -233,17 +251,21 @@ export function WalletPage() {
               className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#8A5A16] px-4 py-3 text-sm font-bold text-white hover:bg-[#70470F] disabled:cursor-not-allowed disabled:opacity-60"
               disabled={
                 !Number.isFinite(amountNaira) ||
-                amountNaira < 100
+                amountNaira < 100 ||
+                amountNaira > 99_999.99 ||
+                isProcessingTopUp
               }
               onClick={startTopUp}
               type="button"
             >
               <ArrowUpRight aria-hidden="true" className="size-4" />
-              Top up {formatKobo(amountKobo)}
+              {isProcessingTopUp
+                ? "Connecting to Paystack..."
+                : `Top up ${formatKobo(amountKobo)}`}
             </button>
             <p className="mt-4 flex items-center justify-center gap-2 text-xs text-[#8C857E]">
               <ShieldCheck aria-hidden="true" className="size-4" />
-              NestJS wallet top-up service is not connected yet.
+              Payment is initialized securely by TapNPay and verified before your wallet is credited.
             </p>
             {error && (
               <p className="mt-3 text-sm text-red-700" role="alert">

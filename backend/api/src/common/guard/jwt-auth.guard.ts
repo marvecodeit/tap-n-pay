@@ -34,12 +34,19 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     try {
-      const payload = await this.jwtService.verifyAsync<{ sub: string }>(token, {
+      const payload = await this.jwtService.verifyAsync<{
+        sub: string;
+        sid?: string;
+      }>(token, {
         secret: this.configService.get<string>('JWT_ACCESS_SECRET'),
       });
 
       const user = await this.userService.findById(payload.sub);
-      if (!user) {
+      if (
+        !user ||
+        !user.refreshTokenHash ||
+        (payload.sid !== undefined && user.refreshTokenHash !== payload.sid)
+      ) {
         throw new UnauthorizedException('User not found');
       }
 

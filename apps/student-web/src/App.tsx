@@ -60,21 +60,6 @@ export function App() {
     balance: 0,
   });
 
-  /*
-  const demoStudentTransactions: Transaction[] = [
-    {
-      txn_id: "txn-7f3a-9b2c",
-      card_id: "CARD-A3F2-9K2",
-      student_name: "John Okafor",
-      amount: 150000,
-      terminal_id: "POS-001",
-      cashier_id: "c-001",
-      created_at: new Date(Date.now() - 3600000).toISOString(),
-      status: "SYNCED",
-      verification_code: "K7M2PQ",
-    },
-  ];
-  */
   const [transactions, setTransactions] = useState<Transaction[]>([]);
 
   const handleAccountCreated = (newStudent: Student) => {
@@ -86,14 +71,6 @@ export function App() {
   const handleProceedToDashboard = () => {
     setIsCardIssuedOpen(false);
     setViewMode("dashboard");
-    setActiveTab("home");
-  };
-
-  const handleTopUpSuccess = (amountKobo: number) => {
-    setStudent((prev) => ({
-      ...prev,
-      balance: (prev.balance || 0) + amountKobo,
-    }));
     setActiveTab("home");
   };
 
@@ -180,8 +157,6 @@ export function App() {
         )}
         {activeTab === "topup" && (
           <TopUp
-            student={student}
-            onSuccess={handleTopUpSuccess}
             onBack={() => setActiveTab("home")}
           />
         )}

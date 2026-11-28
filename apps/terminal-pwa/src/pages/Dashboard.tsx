@@ -38,8 +38,17 @@ const navigation: {
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
+function tabFromPath(pathname: string): Tab {
+  const segment = pathname.replace(/^\/+|\/+$/g, "");
+  return navigation.some(({ id }) => id === segment)
+    ? (segment as Tab)
+    : "checkout";
+}
+
 export function Dashboard() {
-  const [activeTab, setActiveTab] = useState<Tab>("checkout");
+  const [activeTab, setActiveTab] = useState<Tab>(() =>
+    tabFromPath(window.location.pathname),
+  );
   const [config, setConfig] = useState<TerminalConfig | null>(null);
   const [clock, setClock] = useState(() => new Date());
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -47,6 +56,14 @@ export function Dashboard() {
 
   async function refreshTransactions() {
     setTransactions(await getRecentTransactions());
+  }
+
+  function navigateToTab(tab: Tab) {
+    setActiveTab(tab);
+    const path = tab === "checkout" ? "/" : `/${tab}`;
+    if (window.location.pathname !== path) {
+      window.history.pushState({}, "", path);
+    }
   }
 
   const renderNavigation = (compact = false) =>
@@ -69,7 +86,7 @@ export function Dashboard() {
                 : "text-[#C5B9A8] hover:bg-[#30261A] hover:text-white"
           }`}
           key={id}
-          onClick={() => setActiveTab(id)}
+          onClick={() => navigateToTab(id)}
           type="button"
         >
           <Icon aria-hidden="true" className="size-4 shrink-0" />
@@ -112,6 +129,15 @@ export function Dashboard() {
       active = false;
       window.clearInterval(timer);
     };
+  }, []);
+
+  useEffect(() => {
+    function handlePopState() {
+      setActiveTab(tabFromPath(window.location.pathname));
+    }
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
   return (
@@ -247,11 +273,11 @@ export function Dashboard() {
           {activeTab === "checkout" && (
             <Checkout
               onTransactionComplete={refreshTransactions}
-              onViewHistory={() => setActiveTab("history")}
+              onViewHistory={() => navigateToTab("history")}
             />
           )}
           {activeTab === "balance" && (
-            <BalanceCheck onBack={() => setActiveTab("checkout")} />
+            <BalanceCheck onBack={() => navigateToTab("checkout")} />
           )}
           {activeTab === "history" && (
             <History
@@ -259,11 +285,13 @@ export function Dashboard() {
               onRefresh={refreshTransactions}
             />
           )}
-          {activeTab === "settings" && <Setup />}
+          {activeTab === "settings" && (
+            <Setup onSaved={(nextConfig) => setConfig(nextConfig)} />
+          )}
 
           <footer className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#E8DDCB] pt-3 text-xs text-[#8B8072]">
             <span>
-              {config?.terminal_id || "POS-001"} · Online wallet terminal
+          {config?.terminal_id || "Terminal not configured"} · Online wallet terminal
             </span>
             <span className="inline-flex items-center gap-2">
               <Store aria-hidden="true" className="size-4" />

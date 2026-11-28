@@ -61,18 +61,20 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   login(
     @Body() dto: loginDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    return this.authService.login(dto, res);
+    return this.authService.login(dto, res, req.headers.origin);
   }
 
   @Public()
   @Get('verify-email')
   verifyEmail(
     @Query('token') token: string,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    return this.authService.verifyEmail(token, res);
+    return this.authService.verifyEmail(token, res, req.headers.origin);
   }
 
   @Public()
@@ -82,7 +84,11 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    return this.authService.refresh(req.cookies?.refresh_token ?? '', res);
+    return this.authService.refresh(
+      req.cookies?.refresh_token ?? '',
+      res,
+      req.headers.origin,
+    );
   }
 
   @UseGuards(AccessTokenGuard)
@@ -140,14 +146,18 @@ export class AuthController {
     return this.authService.uploadProfileImage(currentUser.id, profileImage);
   }
 
-  @UseGuards(AccessTokenGuard)
+  @Public()
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   logout(
-    @CurrentUser() currentUser: Student,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    return this.authService.logout(currentUser.id, res);
+    return this.authService.logout(
+      req.cookies?.refresh_token ?? '',
+      res,
+      req.headers.origin,
+    );
   }
 }
 

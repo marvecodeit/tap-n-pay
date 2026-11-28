@@ -71,7 +71,12 @@ function StudentRoutes() {
   const [sessionError, setSessionError] = useState("");
 
   useEffect(() => {
-    if (!location.pathname.startsWith("/dashboard") || student) {
+    const isDashboardRoute = location.pathname.startsWith("/dashboard");
+    const isPaymentReturnRoute =
+      location.pathname === "/payment/callback" ||
+      location.pathname.startsWith("/payment/");
+
+    if ((!isDashboardRoute && !isPaymentReturnRoute) || student) {
       setSessionLoaded(true);
       return;
     }
@@ -129,6 +134,7 @@ function StudentRoutes() {
         element={<LoginPage onAuthenticated={saveRegisteredStudent} />}
       />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/payment/callback" element={<PaymentResultPage />} />
       <Route path="/payment/:reference" element={<PaymentResultPage />} />
       <Route
         path="/dashboard"

@@ -20,6 +20,9 @@ importers:
 
   apps/admin-web:
     dependencies:
+      '@tapnpay/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@tapnpay/config':
         specifier: workspace:*
         version: link:../../packages/config

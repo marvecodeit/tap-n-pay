@@ -10,7 +10,7 @@ export default defineConfig({
       manifest: {
         name: "TapNPay POS Terminal",
         short_name: "TapNPay POS",
-        description: "Local demo TapNPay campus vendor checkout terminal",
+        description: "TapNPay campus vendor checkout terminal",
         theme_color: "#8C5E1E",
         background_color: "#F8F5EF",
         display: "standalone",

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { pgTable, text, uuid, boolean, pgEnum, timestamp, bigint, numeric, check } from 'drizzle-orm/pg-core';
+import { pgTable, text, uuid, boolean, pgEnum, timestamp, bigint, numeric, check, jsonb } from 'drizzle-orm/pg-core';
 
 export const  userRoleEnum = pgEnum("user_role", ["student", "admin"]);
 
@@ -67,6 +67,23 @@ export const  studentWalletTransaction = pgTable("studentWalletTransaction", {
     createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 
+/** A Paystack-backed payment attempt, linked to the student who initiated it. */
+export const paymentTransaction = pgTable("payment_transaction", {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id").notNull().references(() => student.id),
+    amountKobo: bigint("amount_kobo", {mode: "number"}).notNull(),
+    currency: text("currency").notNull().default("NGN"),
+    provider: text("provider").notNull().default("paystack"),
+    providerPaymentId: text("provider_payment_id").unique(),
+    reference: text("reference").notNull().unique(),
+    authorizationUrl: text("authorization_url"),
+    status: text("status", {enum: ["pending", "success", "failed", "abandoned"]}).notNull().default("pending"),
+    metadata: jsonb("metadata").$type<Record<string, unknown> | null>(),
+    paidAt: timestamp("paid_at", {withTimezone: true}),
+    createdAt: timestamp("created_at", {withTimezone: true}).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", {withTimezone: true}).defaultNow().notNull(),
+})
+
 export const  adminWallet = pgTable("adminWallet", {
     id:uuid("id").defaultRandom().primaryKey(),
     role:userRoleEnum("role").notNull().default("admin"),
@@ -97,6 +114,8 @@ export type Student = typeof student.$inferSelect;
 export type NewStudent = typeof student.$inferInsert;
 export type StudentWallet = typeof studentWallet.$inferInsert;
 export type StudentWalletTransaction = typeof studentWalletTransaction.$inferInsert;
+export type PaymentTransaction = typeof paymentTransaction.$inferSelect;
+export type NewPaymentTransaction = typeof paymentTransaction.$inferInsert;
 // Admin Acc
 export type Admin = typeof admin.$inferSelect;
 export type NewAdmin = typeof admin.$inferInsert;

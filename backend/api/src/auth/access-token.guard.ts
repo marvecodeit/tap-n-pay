@@ -26,9 +26,12 @@ export class AccessTokenGuard implements CanActivate {
     const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
     if (!token) throw new UnauthorizedException('Access token is required');
 
-    let payload: { sub?: string };
+    let payload: { sub?: string; sid?: string };
     try {
-      payload = await this.jwtService.verifyAsync<{ sub?: string }>(token, {
+      payload = await this.jwtService.verifyAsync<{
+        sub?: string;
+        sid?: string;
+      }>(token, {
         secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
       });
     } catch {
@@ -38,7 +41,12 @@ export class AccessTokenGuard implements CanActivate {
     if (!payload.sub) throw new UnauthorizedException('Invalid access token');
 
     const student = await this.usersService.findById(payload.sub);
-    if (!student || !student.isVerified) {
+    if (
+      !student ||
+      !student.isVerified ||
+      !student.refreshTokenHash ||
+      (payload.sid !== undefined && student.refreshTokenHash !== payload.sid)
+    ) {
       throw new UnauthorizedException('Student account is unavailable');
     }
 

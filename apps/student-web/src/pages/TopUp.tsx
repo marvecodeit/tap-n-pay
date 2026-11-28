@@ -1,17 +1,13 @@
 import { useState } from "react";
 import { ArrowLeft, CheckCircle2, ShieldCheck, Zap } from "lucide-react";
 import { formatKobo } from "@tapnpay/ui";
-import type { Student } from "@tapnpay/api-client";
+import { api, getApiErrorMessage } from "../lib/api";
 
 interface TopUpProps {
-  student: Student;
-  onSuccess: (amountKobo: number) => void;
   onBack: () => void;
 }
 
-declare const PaystackPop: any;
-
-export function TopUp({ student, onSuccess, onBack }: TopUpProps) {
+export function TopUp({ onBack }: TopUpProps) {
   const [selectedAmountKobo, setSelectedAmountKobo] = useState<number>(200000); // ₦2,000 default
   const [customAmountNaira, setCustomAmountNaira] = useState<string>("");
   const [isProcessing, setIsProcessing] = useState(false);
@@ -32,7 +28,7 @@ export function TopUp({ student, onSuccess, onBack }: TopUpProps) {
     }
   };
 
-  const handlePaystackPayment = () => {
+  const handlePaystackPayment = async () => {
     if (selectedAmountKobo < 10000) {
       setStatusMsg("Minimum top up is ₦100.00");
       return;
@@ -41,34 +37,14 @@ export function TopUp({ student, onSuccess, onBack }: TopUpProps) {
     setIsProcessing(true);
     setStatusMsg(null);
 
-    const paystackKey = import.meta.env.VITE_PAYSTACK_PUBLIC_KEY;
-
-    if (!paystackKey) {
-      setIsProcessing(false);
-      setStatusMsg("Wallet funding is unavailable until payment configuration is connected.");
-      return;
-    }
-
-    if (typeof PaystackPop !== "undefined") {
-      const handler = PaystackPop.setup({
-        key: paystackKey,
-        email: student.email || "student@university.edu.ng",
-        amount: selectedAmountKobo, // Paystack expects kobo
-        currency: "NGN",
-        ref: `topup_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        callback: (response: any) => {
-          setIsProcessing(false);
-          setStatusMsg("Payment received via Paystack! Crediting wallet...");
-          onSuccess(selectedAmountKobo);
-        },
-        onClose: () => {
-          setIsProcessing(false);
-        },
+    try {
+      const payment = await api.initializePaystackPayment({
+        amountKobo: selectedAmountKobo,
       });
-      handler.openIframe();
-    } else {
+      window.location.assign(payment.authorizationUrl);
+    } catch (error) {
       setIsProcessing(false);
-      setStatusMsg("The payment service is not available. No funds were added.");
+      setStatusMsg(getApiErrorMessage(error, "Could not start Paystack checkout."));
     }
   };
 

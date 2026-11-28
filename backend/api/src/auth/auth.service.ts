@@ -104,7 +104,7 @@ export class AuthService {
         };
     }
 
-    async verifyEmail(token:string, res:Response) {
+    async verifyEmail(token:string, res:Response, origin?: string) {
         const student = await this.userService.findByVerificationToken(token)
 
         if(!student || !student.verificationToken) {
@@ -122,7 +122,7 @@ export class AuthService {
         verificationTokenExpiresAt:null
       })
 
-       const tokens = await this.generateToken(student, res)
+       const tokens = await this.generateToken(student, res, origin)
 
        return {
         message:"Email verified successfully. you are logged in ",
@@ -137,7 +137,7 @@ export class AuthService {
     }
 
 
-    async login(dto:loginDto, res:Response) {
+    async login(dto:loginDto, res:Response, origin?: string) {
         const identifier = dto.identifier.trim();
         const [userStudent] = await db
             .select()
@@ -159,10 +159,10 @@ export class AuthService {
             throw new UnauthorizedException("Please verify your email before logging in ")
         }
 
-        return this.generateToken(userStudent, res);
+        return this.generateToken(userStudent, res, origin);
     }
 
-    async refresh(refreshToken: string, res: Response) {
+    async refresh(refreshToken: string, res: Response, origin?: string) {
         if (!refreshToken) {
             throw new UnauthorizedException('Refresh token is required');
         }
@@ -195,16 +195,25 @@ export class AuthService {
                 throw new UnauthorizedException('Invalid refresh token');
             }
 
-            return this.generateToken(userStudent, res);
+            return this.generateToken(userStudent, res, origin);
         } catch {
             throw new UnauthorizedException('Invalid refresh token');
         }
     }
 
-    async logout(userId:string, res:Response)   {
-        await this.userService.update(userId, {refreshTokenHash:null})
+    async logout(refreshToken: string, res: Response, origin?: string) {
+        if (refreshToken) {
+            const refreshTokenHash = crypto
+                .createHash('sha256')
+                .update(refreshToken)
+                .digest('hex');
 
-        res.clearCookie('refresh_token', { path: '/api/auth' });
+            await db
+                .update(student)
+                .set({ refreshTokenHash: null, updatedAt: new Date() })
+                .where(eq(student.refreshTokenHash, refreshTokenHash));
+        }
+        res.clearCookie('refresh_token', this.refreshCookieOptions(origin));
         return {message:"Logged Out"}
     }
 
@@ -239,7 +248,7 @@ export class AuthService {
         };
     }
 
-    private async generateToken(userStudent: Student, res: Response) {
+    private async generateToken(userStudent: Student, res: Response, origin?: string) {
         const payload: { sub: string; email: string } = {
             sub: userStudent.id,
             email: userStudent.email,
@@ -249,19 +258,24 @@ export class AuthService {
         const accessExpiresIn = this.configService.getOrThrow<string>('JWT_ACCESS_EXPIRE_IN');
         const refreshExpiresIn = this.configService.getOrThrow<string>('JWT_REFRESH_EXPIRES_IN');
 
-        const [accessToken, refreshToken] = await Promise.all([
-            this.jwtService.signAsync(payload, {
+        const refreshToken = await this.jwtService.signAsync(payload, {
+            secret: refreshSecret,
+            expiresIn: refreshExpiresIn as JwtSignOptions['expiresIn'],
+        });
+        const refreshTokenHash = crypto
+            .createHash('sha256')
+            .update(refreshToken)
+            .digest('hex');
+        const accessToken = await this.jwtService.signAsync(
+            { ...payload, sid: refreshTokenHash },
+            {
                 secret: accessSecret,
                 expiresIn: accessExpiresIn as JwtSignOptions['expiresIn'],
-            }),
-            this.jwtService.signAsync(payload, {
-                secret: refreshSecret,
-                expiresIn: refreshExpiresIn as JwtSignOptions['expiresIn'],
-            }),
-        ]);
+            },
+        );
 
-        await this.saveRefreshToken(userStudent.id, refreshToken);
-        this.setRefreshCookie(res, refreshToken);
+        await this.saveRefreshTokenHash(userStudent.id, refreshTokenHash);
+        this.setRefreshCookie(res, refreshToken, origin);
 
         return { accessToken };
     }
@@ -272,19 +286,14 @@ export class AuthService {
         return Number(wholeUnits) * 100 + Number(kobo);
     }
 
-    private async saveRefreshToken(studentId: string, refreshToken: string) {
-        const refreshTokenHash = crypto
-            .createHash('sha256')
-            .update(refreshToken)
-            .digest('hex');
-
+    private async saveRefreshTokenHash(studentId: string, refreshTokenHash: string) {
         await db
             .update(student)
             .set({ refreshTokenHash })
             .where(eq(student.id, studentId));
     }
 
-    private setRefreshCookie(res: Response, refreshToken: string) {
+    private setRefreshCookie(res: Response, refreshToken: string, origin?: string) {
         const decodedToken = this.jwtService.decode<{ exp?: number }>(refreshToken);
         if (!decodedToken || typeof decodedToken.exp !== 'number') {
             throw new Error('Refresh token is missing its expiration.');
@@ -296,12 +305,22 @@ export class AuthService {
         }
 
         res.cookie('refresh_token', refreshToken, {
-            httpOnly: true,
-            secure: this.configService.get<string>('NODE_ENV') === 'production',
-            sameSite: 'strict',
-            path: '/api/auth',
+            ...this.refreshCookieOptions(origin),
             maxAge,
         });
     }
 
-} 
+    private refreshCookieOptions(origin?: string) {
+        const isProduction = this.configService.get<string>('NODE_ENV') === 'production';
+        const isHttpsOrigin = origin?.startsWith('https://') ?? false;
+        const useSecureCookie = isProduction || isHttpsOrigin;
+
+        return {
+            httpOnly: true,
+            secure: useSecureCookie,
+            sameSite: useSecureCookie ? ('none' as const) : ('lax' as const),
+            path: '/api/auth',
+        };
+    }
+
+}

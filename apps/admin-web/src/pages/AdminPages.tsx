@@ -1,682 +1,229 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+// Icon placeholders for lucide-react
+function ArrowDownToLine(props: React.SVGProps<SVGSVGElement>) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" {...props}><path d="M12 3v12m0 0l-4-4m4 4l4-4" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/><path d="M21 21H3" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+}
+function Building2(props: React.SVGProps<SVGSVGElement>) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" {...props}><rect x="3" y="3" width="18" height="18" rx="2" strokeWidth="2"/><path d="M9 21V9h6v12" strokeWidth="2"/></svg>;
+}
+function LayoutDashboard(props: React.SVGProps<SVGSVGElement>) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" {...props}><rect x="3" y="3" width="7" height="9" rx="1" strokeWidth="2"/><rect x="14" y="3" width="7" height="5" rx="1" strokeWidth="2"/><rect x="14" y="12" width="7" height="9" rx="1" strokeWidth="2"/><rect x="3" y="16" width="7" height="5" rx="1" strokeWidth="2"/></svg>;
+}
+function LogOut(props: React.SVGProps<SVGSVGElement>) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" {...props}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" strokeWidth="2"/><polyline points="16 17 21 12 16 7" strokeWidth="2"/><line x1="21" y1="12" x2="9" y2="12" strokeWidth="2"/></svg>;
+}
+function RefreshCw(props: React.SVGProps<SVGSVGElement>) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" {...props}><polyline points="23 4 23 10 17 10" strokeWidth="2"/><polyline points="1 20 1 14 7 14" strokeWidth="2"/><path d="M3.51 9a9 9 0 0 1 14.13-3.36L23 10M1 14l5.36 5.36A9 9 0 0 0 20.49 15" strokeWidth="2"/></svg>;
+}
+function Search(props: React.SVGProps<SVGSVGElement>) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" {...props}><circle cx="11" cy="11" r="8" strokeWidth="2"/><line x1="21" y1="21" x2="16.65" y2="16.65" strokeWidth="2"/></svg>;
+}
+function ShieldCheck(props: React.SVGProps<SVGSVGElement>) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" {...props}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" strokeWidth="2"/><path d="M9 12l2 2 4-4" strokeWidth="2"/></svg>;
+}
+function WalletCards(props: React.SVGProps<SVGSVGElement>) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" {...props}><rect x="2" y="7" width="20" height="14" rx="2" strokeWidth="2"/><path d="M16 3h-8a2 2 0 0 0-2 2v2h12V5a2 2 0 0 0-2-2z" strokeWidth="2"/></svg>;
+}
+import { formatKobo } from '@tapnpay/ui';
 import {
-  ArrowUpRight,
-  BarChart3,
-  Bell,
-  Building2,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  CreditCard,
-  Download,
-  FileClock,
-  GraduationCap,
-  LayoutDashboard,
-  LifeBuoy,
-  LogOut,
-  Menu,
-  RefreshCw,
-  Search,
-  Settings,
-  Shield,
-  ShieldCheck,
-  UserCog,
-  Wallet,
-  X,
-} from "lucide-react";
-import type { Card } from "@tapnpay/api-client";
-import {
-  demoCurrentAdmin,
-  demoPopoverNotifications,
-  demoPopoverTimes,
-  demoStudents,
-  demoTransactions,
-  type DemoStudent,
-  type DemoTransaction,
-} from "../data/adminDemoData";
-import AccountFundingPage from "./AccountFunding";
-import AdminManagementPage from "./AdminManagement";
-import AuditLogsPage from "./AuditLogs";
-import DashboardPage from "./Dashboard";
-import HelpSupportPage from "./HelpSupport";
-import NotificationsPage from "./Notifications";
-import ReportsAnalyticsPage from "./ReportsAnalytics";
-import SettingsPage from "./Settings";
-import StudentCardsPage from "./StudentCards";
-import StudentManagementPage from "./StudentManagement";
-import TransactionsPage from "./Transactions";
-import { Cards as CardsPage } from "./Cards";
-import { Refunds as RefundsPage } from "./Refunds";
+  getTapNPayErrorMessage,
+  isTapNPayUnauthorizedError,
+  TapNPayAxiosClient,
+  type AdminLoginResponse,
+  type AdminOverview,
+  type AdminPaymentRecord,
+  type AdminStudentRecord,
+} from '@tapnpay/api-client';
 
-type Section =
-  | "Dashboard"
-  | "Student Management"
-  | "Transactions"
-  | "Cards"
-  | "Account Funding"
-  | "Reports & Analytics"
-  | "Refunds"
-  | "Notifications"
-  | "Admin Management"
-  | "Audit Logs"
-  | "Settings"
-  | "Help & Support";
+const api = new TapNPayAxiosClient({
+  baseUrl: import.meta.env.VITE_API_URL?.trim() || 'http://localhost:3000',
+});
+const TOKEN_KEY = 'tapnpay_admin_access_token';
+type Page = 'Dashboard' | 'Students' | 'Transactions' | 'Account Funding';
 
-type RecordItem = DemoStudent | DemoTransaction;
+function downloadCsv(filename: string, rows: string[][]) {
+  const escape = (value: string) => `"${value.replaceAll('"', '""')}"`;
+  const csv = rows.map((row) => row.map(escape).join(',')).join('\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
-const navigation: {
-  label: Section | "Sign Out";
-  icon: typeof LayoutDashboard;
-  group?: string;
-}[] = [
-  { label: "Dashboard", icon: LayoutDashboard, group: "OVERVIEW" },
-  { label: "Student Management", icon: GraduationCap },
-  { label: "Transactions", icon: ArrowUpRight },
-  { label: "Cards", icon: CreditCard },
-  { label: "Account Funding", icon: Wallet },
-  { label: "Reports & Analytics", icon: BarChart3, group: "MANAGE" },
-  { label: "Refunds", icon: Shield },
-  { label: "Notifications", icon: Bell },
-  { label: "Admin Management", icon: UserCog },
-  { label: "Audit Logs", icon: FileClock },
-  { label: "Settings", icon: Settings, group: "SYSTEM" },
-  { label: "Help & Support", icon: LifeBuoy },
-  { label: "Sign Out", icon: LogOut },
-];
+function Login({ onLogin }: { onLogin: (session: AdminLoginResponse) => void }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
-export function App() {
-  const [page, setPage] = useState<Section>("Dashboard");
-  const [mobileNav, setMobileNav] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [noticeOpen, setNoticeOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [period, setPeriod] = useState("Weekly");
-  const [modal, setModal] = useState("");
-  const [selected, setSelected] = useState<RecordItem | null>(null);
-  const [statusFilter, setStatusFilter] = useState("All statuses");
-  const [toast, setToast] = useState("");
-  const [read, setRead] = useState(false);
-  const [sortAsc, setSortAsc] = useState(true);
-  const [cards, setCards] = useState<Card[]>(() =>
-    demoStudents.map((student, index) => ({
-      card_id: `CARD-${student.matric.slice(-4)}-${String(index + 1).padStart(3, "0")}`,
-      student_id: student.matric,
-      student_name: student.name,
-      balance: (student.balance ?? 0) * 100,
-      version: 1,
-      blocked: student.card === "Blocked" ? 1 : 0,
-      issued_at: new Date().toISOString(),
-    })),
-  );
-  const notify = (message: string) => {
-    setToast(message);
-    window.setTimeout(() => setToast(""), 2600);
-  };
-  const shownStudents = useMemo(
-    () =>
-      demoStudents
-        .filter(
-          (student) =>
-            `${student.name} ${student.matric} ${student.department}`
-              .toLowerCase()
-              .includes(query.toLowerCase()) &&
-            (statusFilter === "All statuses" ||
-              student.status === statusFilter),
-        )
-        .sort((a, b) =>
-          sortAsc ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name),
-        ),
-    [query, statusFilter, sortAsc],
-  );
-  const shownTransactions = useMemo(
-    () =>
-      demoTransactions.filter(
-        (transaction) =>
-          `${transaction.name} ${transaction.ref} ${transaction.matric}`
-            .toLowerCase()
-            .includes(query.toLowerCase()) &&
-          (statusFilter === "All statuses" ||
-            transaction.status === statusFilter),
-      ),
-    [query, statusFilter],
-  );
-  const go = (label: string) => {
-    if (label === "Sign Out") {
-      setModal("signout");
-      return;
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      onLogin(await api.loginAdmin({ email, password }));
+    } catch (requestError) {
+      setError(getTapNPayErrorMessage(requestError, 'Could not sign in.'));
+    } finally {
+      setBusy(false);
     }
-    setPage(label as Section);
-    setQuery("");
-    setStatusFilter("All statuses");
-    setMobileNav(false);
-  };
-  const exportCsv = (rows: RecordItem[], name: string) => {
-    const csv = rows.map((row) => Object.values(row).join(",")).join("\n");
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    link.download = `${name.toLowerCase().replaceAll(" ", "-")}-demo.csv`;
-    link.click();
-    URL.revokeObjectURL(link.href);
-    notify("Demo CSV downloaded");
-  };
-  const title = page === "Dashboard" ? "Good morning, Admin" : page;
+  }
 
   return (
-    <div className="app-shell">
-      {mobileNav && (
-        <button
-          className="scrim"
-          onClick={() => setMobileNav(false)}
-          aria-label="Close menu"
-        />
-      )}
-      <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
-        <div className="brand">
-          <span className="brand-mark">
-            <span />
-          </span>
-          <span>
-            <b>TapNPay</b>
-            <small>ADMIN PORTAL</small>
-          </span>
-          <button
-            className="icon-button close-nav"
-            onClick={() => setMobileNav(false)}
-            aria-label="Close navigation"
-          >
-            <X size={19} />
-          </button>
-        </div>
-        <div className="campus-switch">
-          <span className="campus-icon">
-            <Building2 size={17} />
-          </span>
-          <span>
-            <b>University Campus</b>
-            <small>Central Cafeteria</small>
-          </span>
-          <ChevronDown size={15} />
-        </div>
-        <nav className="side-nav">
-          {navigation.map((item) => (
-            <div key={item.label}>
-              {item.group && <div className="nav-group">{item.group}</div>}
-              <button
-                onClick={() => go(item.label)}
-                className={`nav-item ${page === item.label ? "active" : ""} ${item.label === "Sign Out" ? "signout-nav" : ""}`}
-              >
-                <item.icon size={17} />
-                <span>{item.label}</span>
-                {item.label === "Notifications" && <i className="nav-dot" />}
-              </button>
-            </div>
+    <main className="grid min-h-screen place-items-center bg-[#F8F3EC] p-4">
+      <form className="w-full max-w-md space-y-5 rounded-2xl border border-[#EADCCB] bg-white p-7 shadow-sm" onSubmit={submit}>
+        <div className="grid size-12 place-items-center rounded-xl bg-[#8A5A16] text-white"><ShieldCheck /></div>
+        <header><h1 className="text-2xl font-bold text-[#34271A]">TapNPay admin</h1><p className="mt-1 text-sm text-[#75685A]">Sign in to view live campus payment data.</p></header>
+        <label className="block text-sm font-medium text-[#51483F]">Admin email<input autoComplete="username" className="mt-1 block w-full rounded-lg border border-[#D8D2CC] px-3 py-2.5" onChange={(event) => setEmail(event.target.value)} required type="email" value={email} /></label>
+        <label className="block text-sm font-medium text-[#51483F]">Password<input autoComplete="current-password" className="mt-1 block w-full rounded-lg border border-[#D8D2CC] px-3 py-2.5" onChange={(event) => setPassword(event.target.value)} required type="password" value={password} /></label>
+        {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</p>}
+        <button className="w-full rounded-lg bg-[#8A5A16] px-4 py-3 font-semibold text-white disabled:opacity-60" disabled={busy} type="submit">{busy ? 'Signing in...' : 'Sign in'}</button>
+      </form>
+    </main>
+  );
+}
+
+export function App() {
+  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) || '');
+  const [admin, setAdmin] = useState<AdminLoginResponse['admin'] | null>(null);
+  const [page, setPage] = useState<Page>('Dashboard');
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [students, setStudents] = useState<AdminStudentRecord[]>([]);
+  const [transactions, setTransactions] = useState<AdminPaymentRecord[]>([]);
+  const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [nextOverview, nextStudents, nextTransactions] = await Promise.all([
+        api.getAdminOverview(),
+        api.getAdminStudents(),
+        api.getAdminTransactions(),
+      ]);
+      setOverview(nextOverview);
+      setStudents(nextStudents);
+      setTransactions(nextTransactions);
+    } catch (requestError) {
+      if (isTapNPayUnauthorizedError(requestError)) {
+        sessionStorage.removeItem(TOKEN_KEY);
+        api.clearToken();
+        setToken('');
+        setAdmin(null);
+      } else {
+        setError(getTapNPayErrorMessage(requestError, 'Could not load admin data.'));
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    api.setToken(token);
+    void loadData();
+  }, [loadData, token]);
+
+  const filteredStudents = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return students.filter((student) =>
+      `${student.name} ${student.matricId} ${student.email} ${student.department}`.toLowerCase().includes(term),
+    );
+  }, [query, students]);
+  const filteredTransactions = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return transactions.filter((transaction) =>
+      `${transaction.reference} ${transaction.studentName || ''} ${transaction.matricId || ''} ${transaction.status}`.toLowerCase().includes(term),
+    );
+  }, [query, transactions]);
+
+  function acceptSession(session: AdminLoginResponse) {
+    sessionStorage.setItem(TOKEN_KEY, session.accessToken);
+    api.setToken(session.accessToken);
+    setToken(session.accessToken);
+    setAdmin(session.admin);
+  }
+
+  function signOut() {
+    sessionStorage.removeItem(TOKEN_KEY);
+    api.clearToken();
+    setToken('');
+    setAdmin(null);
+    setOverview(null);
+    setStudents([]);
+    setTransactions([]);
+  }
+
+  if (!token) return <Login onLogin={acceptSession} />;
+
+  const successfulAmount = Number(overview?.successfulAmountKobo ?? 0);
+  return (
+    <div className="min-h-screen bg-[#F8F3EC] text-[#34271A]">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#EADCCB] bg-white px-5 py-4 sm:px-8">
+        <div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-[#8A5A16] text-white"><Building2 className="size-5" /></span><div><b className="block">TapNPay</b><span className="text-xs text-[#75685A]">Admin · {admin?.email || 'Live records'}</span></div></div>
+        <div className="flex items-center gap-2"><button className="inline-flex items-center gap-2 rounded-lg border border-[#EADCCB] px-3 py-2 text-sm font-semibold" disabled={loading} onClick={() => void loadData()} type="button"><RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} /> Refresh</button><button className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-[#75685A]" onClick={signOut} type="button"><LogOut className="size-4" /> Sign out</button></div>
+      </header>
+      <div className="mx-auto grid max-w-7xl gap-6 p-4 sm:p-8 lg:grid-cols-[220px_1fr]">
+        <nav aria-label="Admin sections" className="flex gap-2 overflow-auto lg:flex-col">
+          {(['Dashboard', 'Students', 'Transactions', 'Account Funding'] as const).map((item) => (
+            <button className={`min-h-11 whitespace-nowrap rounded-lg px-4 text-left text-sm font-semibold ${page === item ? 'bg-[#8A5A16] text-white' : 'bg-white text-[#75685A]'}`} key={item} onClick={() => { setPage(item); setQuery(''); }} type="button">{item}</button>
           ))}
         </nav>
-        <div className="sidebar-foot">
-          <div className="online-dot" /> All systems operational{" "}
-          <span>v1.8.2</span>
-        </div>
-      </aside>
-      <div className="main-column">
-        <header className="topbar">
-          <button
-            className="icon-button mobile-menu"
-            onClick={() => setMobileNav(true)}
-            aria-label="Open navigation"
-          >
-            <Menu size={20} />
-          </button>
-          <div className="breadcrumbs">
-            Workspace <ChevronRight size={14} /> <b>{page}</b>
-          </div>
-          <div className="top-actions">
-            <label className="global-search">
-              <Search size={16} />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search anything..."
-              />
-            </label>
-            <div className="relative">
-              <button
-                className={`icon-button notification-button ${noticeOpen ? "selected" : ""}`}
-                onClick={() => setNoticeOpen(!noticeOpen)}
-                aria-label="Notifications"
-              >
-                <Bell size={18} />
-                <i />
-              </button>
-              {noticeOpen && (
-                <div className="popover notification-pop">
-                  <div className="popover-head">
-                    <b>Notifications</b>
-                    <button onClick={() => setRead(true)}>Mark all read</button>
-                  </div>
-                  {demoPopoverNotifications.map((notice, index) => (
-                    <div
-                      className={`notice-row ${read ? "read" : ""}`}
-                      key={notice}
-                    >
-                      <span className={`notice-icon ni-${index}`}>
-                        <Bell size={15} />
-                      </span>
-                      <span>
-                        <b>{notice}</b>
-                        <small>{demoPopoverTimes[index]}</small>
-                      </span>
-                    </div>
-                  ))}
-                  <button
-                    className="popover-link"
-                    onClick={() => {
-                      go("Notifications");
-                      setNoticeOpen(false);
-                    }}
-                  >
-                    View all notifications <ChevronRight size={14} />
-                  </button>
-                </div>
-              )}
-            </div>
-            <div className="top-divider" />
-            <div className="relative">
-              <button
-                className="profile-trigger"
-                onClick={() => setProfileOpen(!profileOpen)}
-              >
-                <span className="avatar avatar-admin">
-                  {demoCurrentAdmin.initials}
-                </span>
-                <span className="profile-copy">
-                  <b>{demoCurrentAdmin.name}</b>
-                  <small>{demoCurrentAdmin.role}</small>
-                </span>
-                <ChevronDown size={15} />
-              </button>
-              {profileOpen && (
-                <div className="popover profile-pop">
-                  <div className="profile-pop-head">
-                    <span className="avatar avatar-admin">
-                      {demoCurrentAdmin.initials}
-                    </span>
-                    <span>
-                      <b>{demoCurrentAdmin.name}</b>
-                      <small>{demoCurrentAdmin.email}</small>
-                    </span>
-                  </div>
-                  <button
-                    onClick={() => {
-                      go("Settings");
-                      setProfileOpen(false);
-                    }}
-                  >
-                    <Settings size={15} /> Profile settings
-                  </button>
-                  <button
-                    className="danger-text"
-                    onClick={() => {
-                      setModal("signout");
-                      setProfileOpen(false);
-                    }}
-                  >
-                    <LogOut size={15} /> Sign out
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </header>
-        <main className="page-content">
-          <div className="page-heading">
-            <div>
-              <div className="eyebrow">
-                {page === "Dashboard"
-                  ? "THURSDAY, 29 OCTOBER 2026"
-                  : "TAPNPAY ADMINISTRATION"}
-              </div>
-              <h1>
-                {title}
-                {page === "Dashboard" && (
-                  <span className="heading-wave">✦</span>
-                )}
-              </h1>
-              <p>
-                {page === "Dashboard"
-                  ? "Here’s what’s happening across your campus today."
-                  : pageDescription(page)}
-              </p>
-            </div>
-            <div className="heading-actions">
-              {page === "Cards" ||
-              page === "Refunds" ? null : page === "Dashboard" ? (
-                <button
-                  className="btn btn-outline"
-                  onClick={() => notify("Dashboard refreshed")}
-                >
-                  <RefreshCw size={15} /> Refresh
-                </button>
-              ) : (
-                <button
-                  className="btn btn-primary"
-                  onClick={() =>
-                    page === "Reports & Analytics" || page === "Transactions"
-                      ? exportCsv(
-                          page === "Transactions"
-                            ? shownTransactions
-                            : demoStudents,
-                          page,
-                        )
-                      : setModal(`add-${page}`)
-                  }
-                >
-                  <Download size={15} />
-                  {page === "Reports & Analytics" || page === "Transactions"
-                    ? "Export CSV"
-                    : actionLabel(page)}
-                </button>
-              )}
-            </div>
-          </div>
-          {page === "Dashboard" && (
-            <DashboardPage
-              period={period}
-              setPeriod={setPeriod}
-              go={go}
-              openTransaction={(transaction) => {
-                setSelected(transaction);
-                setModal("transaction");
-              }}
-            />
-          )}
-          {page === "Student Management" && (
-            <StudentManagementPage
-              rows={shownStudents}
-              query={query}
-              setQuery={setQuery}
-              filter={statusFilter}
-              setFilter={setStatusFilter}
-              sort={() => setSortAsc(!sortAsc)}
-              onSelect={(student) => {
-                setSelected(student);
-                setModal("student");
-              }}
-              onAction={(student, action) => {
-                setSelected(student);
-                setModal(action);
-              }}
-              onExport={() => exportCsv(shownStudents, "students")}
-            />
-          )}
-          {page === "Transactions" && (
-            <TransactionsPage
-              rows={shownTransactions}
-              query={query}
-              setQuery={setQuery}
-              filter={statusFilter}
-              setFilter={setStatusFilter}
-              onSelect={(transaction) => {
-                setSelected(transaction);
-                setModal("transaction");
-              }}
-              onExport={() => exportCsv(shownTransactions, "transactions")}
-            />
-          )}
-          {page === "Cards" && (
-            <CardsPage
-              cards={cards}
-              onToggleBlock={(cardId) =>
-                setCards((current) =>
-                  current.map((card) =>
-                    card.card_id === cardId
-                      ? { ...card, blocked: card.blocked ? 0 : 1 }
-                      : card,
-                  ),
-                )
-              }
-              onIssueCard={(newCard) =>
-                setCards((current) => [...current, newCard])
-              }
-            />
-          )}
-          {page === "Refunds" && (
-            <RefundsPage
-              onApproveRefund={(refundId) =>
-                notify(`Refund ${refundId} approved in demo`)
-              }
-            />
-          )}
-          {page === "Account Funding" && (
-            <AccountFundingPage
-              go={go}
-              onSelect={(transaction) => {
-                setSelected(transaction);
-                setModal("transaction");
-              }}
-            />
-          )}
-          {page === "Reports & Analytics" && (
-            <ReportsAnalyticsPage
-              period={period}
-              setPeriod={setPeriod}
-              onExport={() => exportCsv(demoTransactions, "reports")}
-            />
-          )}
-          {page === "Notifications" && (
-            <NotificationsPage read={read} setRead={setRead} />
-          )}
-          {page === "Admin Management" && <AdminManagementPage />}
-          {page === "Audit Logs" && (
-            <AuditLogsPage query={query} setQuery={setQuery} />
-          )}
-          {page === "Settings" && <SettingsPage notify={notify} />}
-          {page === "Help & Support" && <HelpSupportPage notify={notify} />}
-          <footer className="page-footer">
-            <span>© 2026 TapNPay · Demo environment</span>
-            <span>
-              <i className="online-dot" /> Data shown is sample data
-            </span>
-          </footer>
+        <main className="min-w-0 space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wider text-[#8A5A16]">Live backend data</p><h1 className="mt-1 text-2xl font-bold">{page}</h1></div>{page !== 'Dashboard' && <label className="flex min-h-10 items-center gap-2 rounded-lg border border-[#EADCCB] bg-white px-3"><Search className="size-4 text-[#75685A]" /><input className="min-w-48 bg-transparent text-sm outline-none" onChange={(event) => setQuery(event.target.value)} placeholder="Search records" value={query} /></label>}</div>
+          {error && <p className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</p>}
+          {loading && <p className="text-sm text-[#75685A]" role="status">Loading live records...</p>}
+          {page === 'Dashboard' && <>
+            <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {[
+                ['Registered students', overview?.totalStudents ?? students.length],
+                ['Payment attempts', overview?.totalPayments ?? transactions.length],
+                ['Successful payments', overview?.successfulPayments ?? transactions.filter((item) => item.status === 'success').length],
+                ['Verified funding', formatKobo(successfulAmount)],
+              ].map(([label, value]) => <article className="rounded-xl border border-[#EADCCB] bg-white p-5" key={String(label)}><p className="text-sm text-[#75685A]">{label}</p><b className="mt-2 block text-2xl">{value}</b></article>)}
+            </section>
+            <section className="rounded-xl border border-[#EADCCB] bg-white p-5"><div className="mb-4 flex items-center gap-2"><LayoutDashboard className="size-5 text-[#8A5A16]" /><h2 className="font-bold">Recent payments</h2></div><PaymentTable rows={transactions.slice(0, 8)} /></section>
+          </>}
+          {page === 'Students' && <section className="overflow-auto rounded-xl border border-[#EADCCB] bg-white"><DataTable headers={['Student', 'Matric number', 'Email', 'Department', 'Level', 'Wallet', 'Verification']}><>{filteredStudents.map((student) => <tr className="border-t border-[#F0E6D9]" key={student.id}><td className="p-3 font-semibold">{student.name}</td><td className="p-3 font-mono text-xs">{student.matricId}</td><td className="p-3">{student.email}</td><td className="p-3">{student.department}</td><td className="p-3">{student.level}</td><td className="p-3">{student.walletBalance ? `₦${Number(student.walletBalance).toLocaleString('en-NG')}` : '₦0.00'}</td><td className="p-3">{student.isVerified ? 'Verified' : 'Pending'}</td></tr>)}</></DataTable>{!loading && filteredStudents.length === 0 && <Empty>There are no matching student records.</Empty>}<ExportButton onClick={() => downloadCsv('tapnpay-students.csv', [['Name', 'Matric number', 'Email', 'Department', 'Level', 'Verified'], ...filteredStudents.map((s) => [s.name, s.matricId, s.email, s.department, s.level, String(s.isVerified)])])} /></section>}
+          {(page === 'Transactions' || page === 'Account Funding') && <section className="overflow-auto rounded-xl border border-[#EADCCB] bg-white"><div className="flex items-center gap-2 p-4"><WalletCards className="size-5 text-[#8A5A16]" /><h2 className="font-bold">{page === 'Transactions' ? 'Payment history' : 'Verified wallet funding'}</h2></div><PaymentTable rows={filteredTransactions.filter((item) => page !== 'Account Funding' || item.status === 'success')} /><ExportButton onClick={() => downloadCsv('tapnpay-payments.csv', [['Reference', 'Student', 'Matric number', 'Amount kobo', 'Currency', 'Status', 'Created'], ...filteredTransactions.map((t) => [t.reference, t.studentName || '', t.matricId || '', String(t.amountKobo), t.currency, t.status, t.createdAt])])} /></section>}
         </main>
       </div>
-      {toast && (
-        <div className="toast">
-          <CheckCircle2 size={17} />
-          {toast}
-        </div>
-      )}
-      {modal && (
-        <Modal
-          name={modal}
-          selected={selected}
-          close={() => {
-            setModal("");
-            setSelected(null);
-          }}
-          onConfirm={() => {
-            if (modal === "signout") {
-              notify("Demo session signed out");
-              setPage("Dashboard");
-            } else notify("Action recorded in demo audit log");
-            setModal("");
-            setSelected(null);
-          }}
-        />
-      )}
     </div>
   );
+}
+
+function DataTable({ headers, children }: { headers: string[]; children: ReactNode }) {
+  return <table className="min-w-full text-left text-sm"><thead className="bg-[#FBF8F3] text-[#75685A]"><tr>{headers.map((header) => <th className="whitespace-nowrap px-3 py-3 font-semibold" key={header}>{header}</th>)}</tr></thead><tbody>{children}</tbody></table>;
+}
+
+function PaymentTable({ rows }: { rows: AdminPaymentRecord[] }) {
+  if (rows.length === 0) return <Empty>No payment records yet.</Empty>;
+  return (
+    <DataTable headers={['Reference', 'Student', 'Matric number', 'Amount', 'Status', 'Created']}>
+      {rows.map((transaction) => (
+        <tr className="border-t border-[#F0E6D9]" key={transaction.id}>
+          <td className="p-3 font-mono text-xs">{transaction.reference}</td>
+          <td className="p-3">{transaction.studentName || 'Student account'}</td>
+          <td className="p-3">{transaction.matricId || '—'}</td>
+          <td className="p-3 font-semibold">{formatKobo(transaction.amountKobo)}</td>
+          <td className="p-3 capitalize">{transaction.status}</td>
+          <td className="whitespace-nowrap p-3">{new Date(transaction.createdAt).toLocaleString()}</td>
+        </tr>
+      ))}
+    </DataTable>
+  );
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return <p className="p-8 text-center text-sm text-[#75685A]">{children}</p>;
+}
+
+function ExportButton({ onClick }: { onClick: () => void }) {
+  return <div className="border-t border-[#F0E6D9] p-3"><button className="inline-flex items-center gap-2 rounded-lg border border-[#EADCCB] px-3 py-2 text-sm font-semibold" onClick={onClick} type="button"><ArrowDownToLine className="size-4" /> Export CSV</button></div>;
 }
 
 export default App;
-
-function pageDescription(page: Section) {
-  const descriptions: Record<Section, string> = {
-    Dashboard: "",
-    "Student Management":
-      "Manage student profiles, accounts and campus access.",
-    Transactions: "Review payment activity and transaction status.",
-    Cards: "Register and manage student identity cards.",
-    "Account Funding": "Review recorded funding activity and reconciliation.",
-    "Reports & Analytics":
-      "Understand campus activity using demo reporting data.",
-    Refunds: "Review refund requests and cashier void activity.",
-    Notifications: "Stay up to date with important campus activity.",
-    "Admin Management": "Manage portal administrators and their access levels.",
-    "Audit Logs": "A transparent record of administrative actions.",
-    Settings: "Configure your campus portal preferences.",
-    "Help & Support": "Guidance for using TapNPay Admin.",
-  };
-  return descriptions[page];
-}
-
-function actionLabel(page: Section) {
-  if (page === "Student Management") return "Add student";
-  if (page === "Cards") return "Issue card";
-  if (page === "Account Funding") return "Record funding";
-  if (page === "Notifications") return "Notification settings";
-  if (page === "Admin Management") return "Add administrator";
-  return "Save changes";
-}
-
-function Modal({
-  name,
-  selected,
-  close,
-  onConfirm,
-}: {
-  name: string;
-  selected: RecordItem | null;
-  close: () => void;
-  onConfirm: () => void;
-}) {
-  const isSignout = name === "signout";
-  const isTransaction = name === "transaction";
-  const isStudent = name === "student";
-  const student =
-    selected && "matric" in selected ? (selected as DemoStudent) : null;
-  const transaction =
-    selected && "ref" in selected ? (selected as DemoTransaction) : null;
-  const label = name.includes("block")
-    ? "Block card"
-    : name.includes("reactivate")
-      ? "Reactivate card"
-      : name.includes("register")
-        ? "Register card"
-        : name === "account"
-          ? "Update account status"
-          : name;
-  return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) close();
-      }}
-    >
-      <div className="modal">
-        <button
-          className="icon-button modal-close"
-          onClick={close}
-          aria-label="Close dialog"
-        >
-          <X size={18} />
-        </button>
-        <span className={`modal-icon ${isSignout ? "danger-icon" : ""}`}>
-          {isSignout ? (
-            <LogOut size={20} />
-          ) : isTransaction ? (
-            <ArrowUpRight size={20} />
-          ) : isStudent ? (
-            <GraduationCap size={20} />
-          ) : (
-            <ShieldCheck size={20} />
-          )}
-        </span>
-        <h2>
-          {isSignout
-            ? "Sign out of TapNPay?"
-            : isTransaction
-              ? "Transaction details"
-              : isStudent
-                ? "Student details"
-                : label}
-        </h2>
-        <p>
-          {isSignout
-            ? "You’ll end your current administrator session. You can sign back in at any time."
-            : isTransaction
-              ? "Demo transaction record · status is provider verified."
-              : isStudent
-                ? "Student profile from the demo directory."
-                : `Confirm this ${label.toLowerCase()} action for ${student?.name || "this record"}.`}
-        </p>
-        {transaction && (
-          <div className="modal-record">
-            <div>
-              <small>Reference</small>
-              <b>{transaction.ref}</b>
-            </div>
-            <div>
-              <small>Student</small>
-              <b>
-                {transaction.name} · {transaction.matric}
-              </b>
-            </div>
-            <div>
-              <small>Amount</small>
-              <b>{`${String.fromCharCode(8358)}${transaction.amount.toLocaleString("en-NG")}`}</b>
-            </div>
-            <div>
-              <small>Status</small>
-              <b>{transaction.status}</b>
-            </div>
-            <div>
-              <small>Date &amp; time</small>
-              <b>
-                {transaction.date} · {transaction.time}
-              </b>
-            </div>
-          </div>
-        )}
-        {student && (
-          <div className="modal-record">
-            <div>
-              <small>Student</small>
-              <b>{student.name}</b>
-            </div>
-            <div>
-              <small>Matric number</small>
-              <b>{student.matric}</b>
-            </div>
-            <div>
-              <small>Department</small>
-              <b>{student.department}</b>
-            </div>
-            <div>
-              <small>Account status</small>
-              <b>{student.status}</b>
-            </div>
-          </div>
-        )}
-        {isTransaction && (
-          <div className="verified-note">
-            <ShieldCheck size={16} /> Payment confirmation is controlled by the
-            payment provider. This record cannot be manually marked successful.
-          </div>
-        )}
-        <div className="modal-actions">
-          <button className="btn btn-outline" onClick={close}>
-            {isTransaction || isStudent ? "Close" : "Cancel"}
-          </button>
-          {!isTransaction && !isStudent && (
-            <button
-              className={`btn ${isSignout ? "btn-danger" : "btn-primary"}`}
-              onClick={onConfirm}
-            >
-              {isSignout ? "Sign out" : "Confirm action"}
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}

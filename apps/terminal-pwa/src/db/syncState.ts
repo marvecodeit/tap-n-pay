@@ -10,10 +10,10 @@ export interface TerminalConfig {
 }
 
 export const DEFAULT_CONFIG: TerminalConfig = {
-  terminal_id: "POS-001",
-  cashier_id: "c-001",
-  cashier_name: "Cashier A",
-  cafeteria_name: "Central Cafeteria",
+  terminal_id: "",
+  cashier_id: "",
+  cashier_name: "",
+  cafeteria_name: "",
   api_base_url: "http://localhost:3000",
   terminal_api_key: "",
 };

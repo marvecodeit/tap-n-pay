@@ -131,6 +131,80 @@ export interface TopUpInitResponse {
   reference: string;
 }
 
+export interface PaystackInitializeRequest {
+  amountKobo: number;
+}
+
+export interface PaystackInitializeResponse {
+  reference: string;
+  authorizationUrl: string;
+  accessCode: string;
+}
+
+export interface PaystackConfigResponse {
+  publicKey: string;
+}
+
+export interface PaystackPaymentTransaction {
+  id: string;
+  userId: string;
+  amountKobo: number;
+  currency: string;
+  provider: string;
+  providerPaymentId: string | null;
+  reference: string;
+  authorizationUrl: string | null;
+  status: "pending" | "success" | "failed" | "abandoned";
+  paidAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminLoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface AdminLoginResponse {
+  accessToken: string;
+  admin: { id: string; email: string };
+}
+
+export interface AdminStudentRecord {
+  id: string;
+  matricId: string;
+  name: string;
+  email: string;
+  department: string;
+  faculty: string;
+  level: string;
+  isVerified: boolean;
+  walletBalance: string | null;
+  createdAt: string;
+}
+
+export interface AdminPaymentRecord {
+  id: string;
+  userId: string;
+  studentName: string | null;
+  matricId: string | null;
+  amountKobo: number;
+  currency: string;
+  reference: string;
+  providerPaymentId: string | null;
+  status: "pending" | "success" | "failed" | "abandoned";
+  paidAt: string | null;
+  createdAt: string;
+}
+
+export interface AdminOverview {
+  totalStudents: number;
+  totalPayments: number;
+  successfulPayments: number;
+  pendingPayments: number;
+  successfulAmountKobo: number | string;
+}
+
 export interface RefundRequest {
   refund_id: string;
   txn_id: string;

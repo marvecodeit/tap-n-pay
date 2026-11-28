@@ -20,6 +20,15 @@ import type {
   Transaction,
   TopUpInitResponse,
   TopUpRequest,
+  PaystackInitializeRequest,
+  PaystackInitializeResponse,
+  PaystackConfigResponse,
+  PaystackPaymentTransaction,
+  AdminLoginRequest,
+  AdminLoginResponse,
+  AdminStudentRecord,
+  AdminPaymentRecord,
+  AdminOverview,
 } from "./types";
 
 export interface AxiosApiClientConfig {
@@ -214,6 +223,61 @@ export class TapNPayAxiosClient {
       "/api/v1/topups/init",
       payload,
     );
+    return response.data;
+  }
+
+  async initializePaystackPayment(
+    payload: PaystackInitializeRequest,
+  ): Promise<PaystackInitializeResponse> {
+    const response = await this.axios.post<PaystackInitializeResponse>(
+      "/api/transactions/initialize",
+      payload,
+    );
+    return response.data;
+  }
+
+  async getPaystackConfig(): Promise<PaystackConfigResponse> {
+    const response = await this.axios.get<PaystackConfigResponse>(
+      "/api/transactions/paystack/config",
+    );
+    return response.data;
+  }
+
+  async verifyPaystackPayment(reference: string): Promise<PaystackPaymentTransaction> {
+    const response = await this.axios.get<PaystackPaymentTransaction>(
+      "/api/transactions/callback",
+      { params: { reference } },
+    );
+    return response.data;
+  }
+
+  async getPaymentTransactions(): Promise<PaystackPaymentTransaction[]> {
+    const response = await this.axios.get<PaystackPaymentTransaction[]>(
+      "/api/transactions",
+    );
+    return response.data;
+  }
+
+  async loginAdmin(payload: AdminLoginRequest): Promise<AdminLoginResponse> {
+    const response = await this.axios.post<AdminLoginResponse>(
+      "/api/admin/auth/login",
+      payload,
+    );
+    return response.data;
+  }
+
+  async getAdminOverview(): Promise<AdminOverview> {
+    const response = await this.axios.get<AdminOverview>("/api/admin/overview");
+    return response.data;
+  }
+
+  async getAdminStudents(): Promise<AdminStudentRecord[]> {
+    const response = await this.axios.get<AdminStudentRecord[]>("/api/admin/students");
+    return response.data;
+  }
+
+  async getAdminTransactions(): Promise<AdminPaymentRecord[]> {
+    const response = await this.axios.get<AdminPaymentRecord[]>("/api/admin/transactions");
     return response.data;
   }
 }

@@ -461,7 +461,7 @@ export function LandingPage({ onOpenSignup, onLogin }: LandingPageProps) {
             </span>
           </div>
           <div>
-            Built with React, Vite, Workbox PWA, Tailwind CSS, FastAPI, and
+            Built with React, Vite, Workbox PWA, Tailwind CSS, NestJS, and
             Paystack.
           </div>
           <div className="flex gap-4">
@@ -482,7 +482,7 @@ export function LandingPage({ onOpenSignup, onLogin }: LandingPageProps) {
               Admin HQ
             </a>
             <a
-              href="http://localhost:8000/docs"
+              href="http://localhost:3000/docs"
               target="_blank"
               rel="noreferrer"
               className="hover:text-slate-300"
